@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Rendiciones - Casa Villa Zorzal</title>
+    <link rel="stylesheet" href="style.css">
+    <style>
+        .admin-content { margin-left: 260px; padding: 40px; }
+        .balance-card {
+            background: #2c3e50; color: white; padding: 20px;
+            border-radius: 15px; margin-bottom: 25px; display: flex;
+            justify-content: space-around; text-align: center;
+        }
+        .balance-val { font-size: 1.5rem; font-weight: bold; display: block; }
+        .table-container { background: white; border-radius: 15px; padding: 20px; box-shadow: 0 5px 15px rgba(0,0,0,0.05); }
+        table { width: 100%; border-collapse: collapse; }
+        th { background: #f8f9fa; padding: 12px; text-align: left; color: #7f8c8d; font-size: 0.8rem; }
+        td { padding: 12px; border-bottom: 1px solid #eee; }
+        .btn-add-mov { background: #27ae60; color: white; border: none; padding: 10px 20px; border-radius: 8px; cursor: pointer; margin-bottom: 20px; font-weight: bold; }
+        .btn-action-icon { border: none; background: none; cursor: pointer; font-size: 1.1rem; transition: transform 0.2s; }
+        .btn-action-icon:hover { transform: scale(1.2); }
+
+        /* Estilos para Modal Contable */
+        .modal-contable {
+            display: none; position: fixed; z-index: 9999;
+            left: 0; top: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.7); backdrop-filter: blur(4px);
+        }
+        .modal-contable-content {
+            background: white; width: 90%; max-width: 400px;
+            margin: 10% auto; padding: 30px; border-radius: 20px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+        }
+        .modal-contable-content h2 { margin-bottom: 20px; color: #2c3e50; font-size: 1.2rem; border-bottom: 2px solid #27ae60; padding-bottom: 10px; }
+        .modal-contable-content input { width: 100%; padding: 12px; margin: 10px 0; border: 1px solid #ddd; border-radius: 8px; }
+        #nav-rendiciones { display: none; }
+    </style>
+</head>
+<body>
+
+<div class="admin-wrapper">
+    <aside class="admin-sidebar">
+        <div class="sidebar-header">
+            <img src="logotipo.png" alt="Logo Zorzal" class="sidebar-logo">
+            <h3 id="sidebarNombre">Casa Villa Zorzal</h3>
+        </div>
+        <nav class="sidebar-nav">
+            <a href="index.html" id="nav-index">🏠 Panel de Control</a>
+            <a href="registros.html" id="nav-registros">📋 Ver Registros</a>
+            <a href="rendiciones.html" id="nav-rendiciones">💰 Rendición de Cuentas</a>
+            <a href="estadisticas.html" id="nav-estadisticas">📊 Estadísticas</a>
+            <a href="#" class="logout" onclick="cerrarSesion()">🚪 Salir</a>
+        </nav>
+    </aside>
+
+    <main class="admin-content">
+        <header class="main-header">
+            <h1>💰 Rendición de Cuentas</h1>
+        </header>
+
+        <button class="btn-add-mov" onclick="abrirModalContable()">➕ Agregar Gasto/Movimiento</button>
+
+        <div class="table-container">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Fecha</th>
+                        <th>Descripción / Huésped</th>
+                        <th>Debe ($)</th>
+                        <th>Haber ($)</th>
+                        <th>Acciones</th>
+                    </tr>
+                </thead>
+                <tbody id="tablaRendiciones"></tbody>
+            </table>
+        </div><br>
+        
+        <div class="balance-card">
+            <div><span><h2><b>Resumen Financiero</b></h2></span></div>
+            <div><span>Total Debe (Ingresos)</span><span id="totalDebe" class="balance-val">$0</span></div>
+            <div><span>Total Haber (Gastos)</span><span id="totalHaber" class="balance-val">$0</span></div>
+            <div><span>Saldo Caja</span><span id="totalSaldo" class="balance-val" style="color: #2ecc71;">$0</span></div>
+        </div>
+    </main>
+</div>
+
+<div id="modalContable" class="modal-contable">
+    <div class="modal-contable-content">
+        <h2 id="modalTitle">Nuevo Movimiento</h2>
+        <input type="hidden" id="contId">
+        <label style="font-size: 0.8rem; color: #7f8c8d;">Descripción del gasto</label>
+        <input type="text" id="contDesc" placeholder="Ej: Pago Limpieza">
+        <label style="font-size: 0.8rem; color: #7f8c8d;">Monto ($)</label>
+        <input type="number" id="contMonto" placeholder="0.00">
+        
+        <div style="display: flex; gap: 10px; margin-top: 20px;">
+            <button onclick="cerrarModalContable()" class="btn-close" style="flex: 1; padding: 12px; border-radius: 8px; border: none; cursor: pointer; font-weight: bold;">Cancelar</button>
+            <button onclick="procesarMovimiento()" class="btn-save" style="flex: 2; padding: 12px; border-radius: 8px; border: none; cursor: pointer; font-weight: bold; background: #27ae60; color: white;">Guardar</button>
+        </div>
+    </div>
+</div>
+
+<script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+    import { getDatabase, ref, onValue, push, remove, update } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
+
+    const firebaseConfig = {
+        apiKey: "AIzaSyA19vYMaNQO4ocC54GHsTywWT-2YQhI-ZI",
+        authDomain: "casa-villa-zorzal.firebaseapp.com",
+        projectId: "casa-villa-zorzal",
+        databaseURL: "https://casa-villa-zorzal-default-rtdb.firebaseio.com",
+        storageBucket: "casa-villa-zorzal.firebasestorage.app"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const db = getDatabase(app);
+    let contabilidadActual = {};
+
+    onValue(ref(db, 'reservas'), (snapshot) => {
+        const reservas = snapshot.val() || {};
+        onValue(ref(db, 'contabilidad'), (contSnap) => {
+            contabilidadActual = contSnap.val() || {};
+            actualizarTabla(reservas, contabilidadActual);
+        });
+    });
+
+    function actualizarTabla(reservas, contabilidad) {
+        const tbody = document.getElementById('tablaRendiciones');
+        tbody.innerHTML = '';
+        let sumaDebe = 0; let sumaHaber = 0;
+
+        Object.keys(reservas).forEach(id => {
+            const res = reservas[id];
+            const noches = Math.ceil((new Date(res.checkout) - new Date(res.checkin)) / (1000*60*60*24));
+            const totalEstadia = noches * 65000;
+            sumaDebe += totalEstadia;
+            tbody.innerHTML += `<tr><td>${res.checkin}</td><td>Estadía: <strong>${res.nombre}</strong></td><td style="color:#27ae60; font-weight:bold;">$${totalEstadia.toLocaleString()}</td><td>$0</td><td><small style="color:#95a5a6;">Auto</small></td></tr>`;
+        });
+
+        Object.keys(contabilidad).forEach(id => {
+            const mov = contabilidad[id];
+            sumaHaber += parseFloat(mov.haber || 0);
+            tbody.innerHTML += `<tr><td>${mov.fecha}</td><td>${mov.desc}</td><td>$0</td><td style="color:#e74c3c; font-weight:bold;">$${parseFloat(mov.haber).toLocaleString()}</td><td>
+                <button onclick="window.prepararEdicion('${id}')" class="btn-action-icon">📝</button>
+                <button onclick="window.eliminarMov('${id}')" class="btn-action-icon">🗑️</button>
+            </td></tr>`;
+        });
+
+        document.getElementById('totalDebe').innerText = `$${sumaDebe.toLocaleString()}`;
+        document.getElementById('totalHaber').innerText = `$${sumaHaber.toLocaleString()}`;
+        document.getElementById('totalSaldo').innerText = `$${(sumaDebe - sumaHaber).toLocaleString()}`;
+    }
+
+    window.abrirModalContable = () => {
+        document.getElementById('modalTitle').innerText = "Nuevo Gasto";
+        document.getElementById('contId').value = "";
+        document.getElementById('contDesc').value = "";
+        document.getElementById('contMonto').value = "";
+        document.getElementById('modalContable').style.display = 'block';
+    };
+
+    window.prepararEdicion = (id) => {
+        const mov = contabilidadActual[id];
+        document.getElementById('modalTitle').innerText = "Editar Gasto";
+        document.getElementById('contId').value = id;
+        document.getElementById('contDesc').value = mov.desc;
+        document.getElementById('contMonto').value = mov.haber;
+        document.getElementById('modalContable').style.display = 'block';
+    };
+
+    window.procesarMovimiento = () => {
+        const id = document.getElementById('contId').value;
+        const desc = document.getElementById('contDesc').value;
+        const monto = document.getElementById('contMonto').value;
+
+        if(!desc || !monto) return alert("Completa los campos");
+
+        const data = { desc: desc, haber: parseFloat(monto), fecha: new Date().toISOString().split('T')[0] };
+
+        if(id) {
+            update(ref(db, 'contabilidad/' + id), data).then(() => cerrarModalContable());
+        } else {
+            push(ref(db, 'contabilidad'), data).then(() => cerrarModalContable());
+        }
+    };
+
+    window.cerrarModalContable = () => document.getElementById('modalContable').style.display = 'none';
+    window.eliminarMov = (id) => { if(confirm("¿Eliminar gasto?")) remove(ref(db, 'contabilidad/' + id)); };
+    window.cerrarSesion = () => { localStorage.clear(); window.location.href = "index.html"; };
+</script>
+</body>
+</html>

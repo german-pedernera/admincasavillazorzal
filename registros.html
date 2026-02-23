@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Registros - Casa Villa Zorzal</title>
+    <link rel="stylesheet" href="style.css">
+    
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
+    <script src="https://npmcdn.com/flatpickr/dist/l10n/es.js"></script>
+
+    <style>
+        .admin-content { margin-left: 260px; padding: 40px; }
+        .stats-summary-inline { display: flex; gap: 15px; margin-bottom: 20px; }
+        .stat-item {
+            background: white; padding: 10px 20px; border-radius: 10px;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.05); font-weight: bold;
+            font-size: 0.9rem; flex: 1; text-align: center;
+        }
+        .btn-action-icon { border: none; background: none; cursor: pointer; font-size: 1.1rem; transition: transform 0.2s; text-decoration: none; }
+        .btn-action-icon:hover { transform: scale(1.2); }
+
+        .modal-detalle {
+            display: none; position: fixed; z-index: 9999;
+            left: 0; top: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.7); backdrop-filter: blur(4px);
+        }
+        .modal-detalle-content {
+            background: white; width: 95%; max-width: 500px;
+            margin: 30px auto; padding: 30px; border-radius: 20px;
+            position: relative; max-height: 95vh; overflow-y: auto;
+        }
+        .detalle-row { margin-bottom: 12px; padding-bottom: 8px; border-bottom: 1px solid #eee; display: flex; justify-content: space-between; align-items: center; }
+        .detalle-label { font-weight: bold; color: #7f8c8d; font-size: 0.9rem; }
+        .detalle-valor { color: #2c3e50; font-weight: 600; }
+        
+        .calc-box { background: #f8f9fa; padding: 15px; border-radius: 10px; margin: 15px 0; border: 1px dashed #cbd5e0; }
+        .status-selection { display: flex; gap: 20px; margin-top: 15px; padding: 10px; background: #ebf8ff; border-radius: 8px; }
+        .status-selection label { display: flex; align-items: center; gap: 8px; font-weight: bold; cursor: pointer; color: #2a4365; }
+        
+        .saldo-pendiente { background: #fff5f5; border: 1px solid #feb2b2; color: #c53030; padding: 10px; border-radius: 8px; margin-top: 10px; text-align: center; }
+        input[type="number"], .edit-form input, .edit-form select { padding: 8px; border: 1px solid #ddd; border-radius: 5px; width: 100%; }
+        .edit-form label { display: block; font-size: 0.8rem; color: #7f8c8d; margin: 10px 0 5px 5px; }
+        #nav-registros { display: none; }
+    </style>
+</head>
+<body>
+
+<div class="admin-wrapper">
+    <aside class="admin-sidebar">
+        <div class="sidebar-header">
+            <img src="logotipo.png" alt="Logo Zorzal" class="sidebar-logo">
+            <h3 id="sidebarNombre">Casa Villa Zorzal</h3>
+        </div>
+        <nav class="sidebar-nav">
+            <a href="index.html" id="nav-index">🏠 Panel de Control</a>
+            <a href="registros.html" id="nav-registros">📋 Ver Registros</a>
+            <a href="rendiciones.html" id="nav-rendiciones">💰 Rendición de Cuentas</a>
+            <a href="estadisticas.html" id="nav-estadisticas">📊 Estadísticas</a>
+            <a href="#" class="logout" onclick="cerrarSesion()">🚪 Salir</a>
+        </nav>
+    </aside>
+
+    <main class="admin-content">
+        <header class="main-header">
+            <h1>📋 Registro Histórico de Reservas</h1>
+        </header>
+
+        <div class="stats-summary-inline">
+            <div class="stat-item" style="border-left: 5px solid #27ae60;">✅ Confirmadas: <span id="totalConfirmadas">0</span></div>
+            <div class="stat-item" style="border-left: 5px solid #3498db;">⏳ A Confirmar: <span id="totalPendientes">0</span></div>
+            <div class="stat-item" style="border-left: 5px solid #2c3e50;">📋 Total General: <span id="totalReservas">0</span></div>
+        </div>
+
+        <div class="search-box">
+            <span>🔍</span>
+            <input type="text" id="inputBusqueda" placeholder="Buscar por nombre o DNI...">
+        </div><br>
+        
+        <div class="table-container">
+            <table>
+                <thead>
+                    <tr>
+                        <th>🕒 Registro</th><th>👤 Huésped</th><th>🆔 DNI</th><th>📱 WhatsApp</th>
+                        <th>📥 In</th><th>📤 Out</th><th>👥 Pers.</th><th>ℹ️ Estado</th><th>⚙️ Acciones</th>
+                    </tr>
+                </thead>
+                <tbody id="tablaAdmin"></tbody>
+            </table>
+        </div>
+    </main>
+</div>
+
+<div id="modalVerDetalles" class="modal-detalle">
+    <div class="modal-detalle-content">
+        <span class="close" onclick="cerrarModal('modalVerDetalles')" style="float:right; cursor:pointer; font-size:24px;">&times;</span>
+        <h2 style="border-bottom:2px solid #27ae60; padding-bottom:10px; margin-bottom: 20px;">Detalles y Liquidación</h2>
+        <div id="contenidoDetalle"></div>
+        <div class="calc-box">
+            <div class="detalle-row"><span class="detalle-label">Total Estadía:</span> <span class="detalle-valor" id="calcTotal"></span></div>
+            <div class="detalle-row"><span class="detalle-label">Seña mínima (40%):</span> <span class="detalle-valor" id="calcSenaMin"></span></div>
+            <div class="detalle-row" style="border:none;">
+                <span class="detalle-label">Monto abonado ($):</span>
+                <input type="number" id="montoAbonado" style="width: 120px; text-align: right;" oninput="calcularDiferencia()">
+            </div>
+            <div class="saldo-pendiente">
+                <span style="font-size: 0.8rem; text-transform: uppercase; font-weight: bold;">Saldo al ingresar:</span>
+                <div id="calcDiferencia" style="font-size: 1.4rem; font-weight: 800; margin-top: 5px;">$0</div>
+            </div>
+        </div>
+        <div class="status-selection">
+            <label><input type="checkbox" id="checkAConfirmar" onclick="cambiarEstadoCheck('Pendiente a confirmar')"> A Confirmar</label>
+            <label><input type="checkbox" id="checkConfirmado" onclick="cambiarEstadoCheck('Confirmada')"> Confirmado</label>
+        </div>
+        <button onclick="guardarCambiosDetalle()" class="btn-save" style="width:100%; margin-top:20px; padding: 15px;">💾 Guardar Liquidación</button>
+    </div>
+</div>
+
+<div id="modalEditar" class="modal-detalle">
+    <div class="modal-detalle-content">
+        <span class="close" onclick="cerrarModal('modalEditar')" style="float:right; cursor:pointer; font-size:24px;">&times;</span>
+        <h2 style="border-bottom:2px solid #3498db; padding-bottom:10px; margin-bottom: 20px;">Editar Datos de Reserva</h2>
+        <form id="formEditar" class="edit-form">
+            <input type="hidden" id="editId">
+            <label>Nombre del Huésped</label>
+            <input type="text" id="editNombre" required>
+            <div style="display:flex; gap:10px;">
+                <div style="flex:1;"><label>Check-In</label><input type="text" id="editIn" required></div>
+                <div style="flex:1;"><label>Check-Out</label><input type="text" id="editOut" required></div>
+            </div>
+            <label>Huéspedes</label>
+            <select id="editPax">
+                <option value="1">1 Persona</option><option value="2">2 Personas</option>
+                <option value="3">3 Personas</option><option value="4">4 Personas</option>
+                <option value="5">5 Personas</option><option value="6">6 Personas</option>
+            </select>
+            <button type="submit" class="btn-save" style="width:100%; margin-top:25px; background:#3498db; padding: 15px;">💾 Actualizar Reserva</button>
+        </form>
+    </div>
+</div>
+
+<script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+    import { getDatabase, ref, onValue, remove, update } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
+
+    const firebaseConfig = {
+        apiKey: "AIzaSyA19vYMaNQO4ocC54GHsTywWT-2YQhI-ZI",
+        authDomain: "casa-villa-zorzal.firebaseapp.com",
+        projectId: "casa-villa-zorzal",
+        databaseURL: "https://casa-villa-zorzal-default-rtdb.firebaseio.com",
+        storageBucket: "casa-villa-zorzal.firebasestorage.app"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const db = getDatabase(app);
+    let reservasActuales = {};
+    let reservaSeleccionadaId = null;
+    let totalEstadiaGlobal = 0;
+
+    window.verDetalle = (id) => {
+        reservaSeleccionadaId = id;
+        const res = reservasActuales[id];
+        const f1 = new Date(res.checkin);
+        const f2 = new Date(res.checkout);
+        const noches = Math.ceil((f2 - f1) / (1000 * 60 * 60 * 24));
+        totalEstadiaGlobal = noches * 65000;
+        const senaMin = totalEstadiaGlobal * 0.40;
+
+        document.getElementById('contenidoDetalle').innerHTML = `
+            <div class="detalle-row"><span class="detalle-label">Huésped:</span> <span class="detalle-valor">${res.nombre}</span></div>
+            <div class="detalle-row"><span class="detalle-label">Noches:</span> <span class="detalle-valor">${noches}</span></div>
+            <div class="detalle-row"><span class="detalle-label">Entrada:</span> <span class="detalle-valor">${res.checkin}</span></div>
+            <div class="detalle-row"><span class="detalle-label">Salida:</span> <span class="detalle-valor">${res.checkout}</span></div>
+        `;
+        document.getElementById('calcTotal').innerText = `$${totalEstadiaGlobal.toLocaleString()}`;
+        document.getElementById('calcSenaMin').innerText = `$${senaMin.toLocaleString()}`;
+        document.getElementById('montoAbonado').value = res.montoPagado || 0;
+        calcularDiferencia();
+        document.getElementById('checkAConfirmar').checked = (res.estado === 'Pendiente a confirmar');
+        document.getElementById('checkConfirmado').checked = (res.estado === 'Confirmada');
+        document.getElementById('modalVerDetalles').style.display = 'block';
+    };
+
+    window.abrirEditor = (id) => {
+        const res = reservasActuales[id];
+        document.getElementById('editId').value = id;
+        document.getElementById('editNombre').value = res.nombre;
+        document.getElementById('editPax').value = res.pax;
+        
+        // Obtener fechas ocupadas de OTRAS reservas
+        const fechasOcupadas = [];
+        Object.keys(reservasActuales).forEach(resId => {
+            if(resId !== id) {
+                let start = new Date(reservasActuales[resId].checkin + "T00:00:00");
+                let end = new Date(reservasActuales[resId].checkout + "T00:00:00");
+                while(start < end) {
+                    fechasOcupadas.push(new Date(start));
+                    start.setDate(start.getDate() + 1);
+                }
+            }
+        });
+
+        flatpickr("#editIn", { locale: "es", dateFormat: "Y-m-d", defaultDate: res.checkin, disable: fechasOcupadas });
+        flatpickr("#editOut", { locale: "es", dateFormat: "Y-m-d", defaultDate: res.checkout, disable: fechasOcupadas });
+        document.getElementById('modalEditar').style.display = 'block';
+    };
+
+    document.getElementById('formEditar').onsubmit = (e) => {
+        e.preventDefault();
+        const id = document.getElementById('editId').value;
+        const updates = {
+            nombre: document.getElementById('editNombre').value,
+            checkin: document.getElementById('editIn').value,
+            checkout: document.getElementById('editOut').value,
+            pax: document.getElementById('editPax').value
+        };
+        update(ref(db, 'reservas/' + id), updates).then(() => {
+            cerrarModal('modalEditar');
+        });
+    };
+
+    window.calcularDiferencia = () => {
+        const abonado = parseFloat(document.getElementById('montoAbonado').value) || 0;
+        const diferencia = totalEstadiaGlobal - abonado;
+        document.getElementById('calcDiferencia').innerText = `$${diferencia.toLocaleString()}`;
+    };
+
+    window.cambiarEstadoCheck = (nuevoEstado) => {
+        if(nuevoEstado === 'Confirmada') document.getElementById('checkAConfirmar').checked = false;
+        if(nuevoEstado === 'Pendiente a confirmar') document.getElementById('checkConfirmado').checked = false;
+    };
+
+    window.guardarCambiosDetalle = () => {
+        const estado = document.getElementById('checkConfirmado').checked ? 'Confirmada' : 'Pendiente a confirmar';
+        update(ref(db, 'reservas/' + reservaSeleccionadaId), {
+            estado: estado,
+            montoPagado: document.getElementById('montoAbonado').value
+        }).then(() => { cerrarModal('modalVerDetalles'); });
+    };
+
+    window.cerrarModal = (id) => { document.getElementById(id).style.display = 'none'; };
+
+    function renderizarTabla() {
+        const tabla = document.getElementById('tablaAdmin');
+        const busqueda = document.getElementById('inputBusqueda').value.toLowerCase();
+        tabla.innerHTML = ''; 
+        let confirmadas = 0, aConfirmar = 0;
+
+        Object.keys(reservasActuales).forEach(id => {
+            const res = reservasActuales[id];
+            if (res.estado === 'Confirmada') confirmadas++; else aConfirmar++;
+            if (res.nombre.toLowerCase().includes(busqueda) || res.dni.includes(busqueda)) {
+                const f1 = new Date(res.checkin);
+                const f2 = new Date(res.checkout);
+                const noches = Math.ceil((f2 - f1) / (1000 * 60 * 60 * 24));
+                const total = noches * 65000;
+                const saldo = total - (res.montoPagado || 0);
+                const telLimpio = res.tel.replace(/\D/g,'');
+                const mensajeWsp = `Hola ${res.nombre}, te contactamos de Casa Villa Zorzal. Tu reserva del ${res.checkin} al ${res.checkout} tiene un saldo de $${saldo.toLocaleString()}.`;
+                const urlWsp = `https://wa.me/${telLimpio}?text=${encodeURIComponent(mensajeWsp)}`;
+
+                const tr = document.createElement('tr');
+                tr.innerHTML = `
+                    <td>${res.fechaRegistro ? res.fechaRegistro.substring(0, 10) : '---'}</td>
+                    <td><strong>${res.nombre}</strong></td><td>${res.dni}</td><td>${res.tel}</td>
+                    <td>${res.checkin}</td><td>${res.checkout}</td><td>${res.pax}</td>
+                    <td><span class="badge ${res.estado === 'Confirmada' ? 'confirm' : 'waiting'}">${res.estado}</span></td>
+                    <td>
+                        <div class="actions-group">
+                            <button onclick="window.verDetalle('${id}')" class="btn-action-icon" title="Ver y Liquidar">👁️</button>
+                            <button onclick="window.abrirEditor('${id}')" class="btn-action-icon" title="Editar">📝</button>
+                            <a href="${urlWsp}" target="_blank" class="btn-action-icon" title="WhatsApp">🟢</a>
+                            <button onclick="window.eliminarReserva('${id}')" class="btn-action-icon" title="Eliminar">🗑️</button>
+                        </div>
+                    </td>`;
+                tabla.appendChild(tr);
+            }
+        });
+        document.getElementById('totalConfirmadas').innerText = confirmadas;
+        document.getElementById('totalPendientes').innerText = aConfirmar;
+        document.getElementById('totalReservas').innerText = confirmadas + aConfirmar;
+    }
+
+    onValue(ref(db, 'reservas'), (snapshot) => {
+        reservasActuales = snapshot.val() || {};
+        renderizarTabla();
+    });
+
+    window.eliminarReserva = (id) => { if(confirm("¿Eliminar reserva?")) remove(ref(db, 'reservas/' + id)); };
+    document.getElementById('inputBusqueda').addEventListener('input', renderizarTabla);
+    window.cerrarSesion = () => { localStorage.clear(); window.location.href = "index.html"; };
+</script>
+</body>
+</html>
